@@ -3,11 +3,13 @@ import fastifyStatic from '@fastify/static'
 import { Server } from 'socket.io'
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
+import { brotliCompressSync, gzipSync, constants as zc } from 'node:zlib'
+import { Readable } from 'node:stream'
 import { resolve } from 'node:path'
 import { TOTP_SECRET, checkConfig, clientIp, cookieHeader, isAdmin, login, logout, tooMany } from './auth.ts'
 import { lessonInputSchema, lessonProblems } from '../shared/questions.ts'
 import { lessons, reports } from './db.ts'
-import { addPlayer, answer, broadcast, closeRoom, createRoom, emitHw, getRoom, hostNext, addTime, hwAnswer, hwLock, hidesOf, hwNext, initGame, isReturning, kick, listRooms, setAuto, setOnline, setStyle, usePower } from './game.ts'
+import { addPlayer, answer, broadcast, closeRoom, createRoom, emitHw, getRoom, hostNext, addTime, hwAnswer, hwLock, hidesOf, hwNext, initGame, isReturning, potChoose, setOutfit, setBots, kick, listRooms, setAuto, setOnline, setStyle, usePower } from './game.ts'
 
 const PORT = Number(process.env.PORT ?? 3000)
 const PUBLIC_URL = process.env.PUBLIC_URL ?? ''
@@ -38,7 +40,37 @@ app.addHook('onSend', async (_req, reply) => {
   reply.header('x-content-type-options', 'nosniff')
   reply.header('x-frame-options', 'DENY')
   reply.header('referrer-policy', 'same-origin')
-  reply.header('content-security-policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+  // papa 3D: 'wasm-unsafe-eval' para el decodificador WebAssembly de los modelos (meshopt; no habilita eval de JS) y blob: para sus texturas
+  reply.header('content-security-policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' ws: wss: blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+})
+
+// Compresión (brotli/gzip) de lo estático: JS, CSS, HTML y los modelos 3D pesan 2-3 veces menos por la red. Sin dependencias; lo comprimido se guarda en memoria por archivo.
+const COMPRESSIBLE = /^(text\/|application\/(javascript|json|wasm)|image\/svg|model\/gltf-binary|application\/octet-stream)/
+const zipped = new Map<string, { br?: Buffer; gz?: Buffer }>()
+app.addHook('onSend', async (req, reply, payload) => {
+  const type = String(reply.getHeader('content-type') ?? '')
+  const enc = String(req.headers['accept-encoding'] ?? '')
+  if (reply.statusCode !== 200 || reply.getHeader('content-encoding') || !COMPRESSIBLE.test(type) || req.method !== 'GET') return payload
+  const how = /\bbr\b/.test(enc) ? 'br' : /\bgzip\b/.test(enc) ? 'gz' : null
+  if (!how || payload == null) return payload
+  let raw: Buffer
+  if (typeof payload === 'string') raw = Buffer.from(payload)
+  else if (Buffer.isBuffer(payload)) raw = payload
+  else if (payload instanceof Readable) { const parts: Buffer[] = []; for await (const c of payload) parts.push(Buffer.from(c)); raw = Buffer.concat(parts) }
+  else return payload
+  if (raw.length < 1024) return raw
+  const key = `${req.url.split('?')[0]}|${raw.length}`
+  const hit = zipped.get(key) ?? {}
+  if (!hit[how]) {
+    hit[how] = how === 'br'
+      ? brotliCompressSync(raw, { params: { [zc.BROTLI_PARAM_QUALITY]: 9, [zc.BROTLI_PARAM_SIZE_HINT]: raw.length } })
+      : gzipSync(raw, { level: 9 })
+    if (zipped.size < 200) zipped.set(key, hit)
+  }
+  reply.header('content-encoding', how === 'br' ? 'br' : 'gzip')
+  reply.header('vary', 'Accept-Encoding')
+  reply.removeHeader('content-length')
+  return hit[how]
 })
 
 // --- Login del profe: contraseña (+ TOTP) -> cookie HttpOnly. Todo /api exige sesión salvo lo público. ---
@@ -152,6 +184,7 @@ io.on('connection', (s) => {
   s.on('host:time', (pin: string, secs: unknown) => { const r = host(pin); if (r && typeof secs === 'number') addTime(r, secs) })
   s.on('host:auto', (pin: string, auto: boolean, secs?: number) => { const r = host(pin); if (r) setAuto(r, !!auto, typeof secs === 'number' ? secs : undefined) })
   s.on('host:style', (pin: string, style: unknown) => { const r = host(pin); if (r && typeof style === 'string') setStyle(r, style) })
+  s.on('host:bots', (pin: string, n: unknown) => { const r = host(pin); if (r && typeof n === 'number') setBots(r, n) })
   s.on('host:lock', (pin: string) => { const r = host(pin); if (r) hwLock(r) })
   s.on('host:close', (pin: string) => { if (host(pin)) { io.to(pin).emit('closed'); closeRoom(pin) } })
   s.on('host:kick', (pin: string, id: unknown) => {
@@ -196,6 +229,8 @@ io.on('connection', (s) => {
   s.on('hw:answer', (value: unknown) => { const m = me(); if (m) hwAnswer(m[0], m[1], value) })
   s.on('hw:next', () => { const m = me(); if (m) hwNext(m[0], m[1]) })
   s.on('hw:sync', () => { const m = me(); if (m) emitHw(m[0], m[1]) })
+  s.on('player:outfit', (text: unknown) => { const { pin, id } = s.data ?? {}; const r = pin && getRoom(pin); if (r) setOutfit(r, id, text) })
+  s.on('player:pass', (target: unknown) => { const { pin, id } = s.data ?? {}; const r = pin && getRoom(pin); if (r && typeof target === 'string') potChoose(r, id, target) })
   s.on('player:power', () => { const { pin, id } = s.data ?? {}; const r = pin && getRoom(pin); if (r) usePower(r, id) })
   s.on('player:answer', (value: unknown) => {
     const { pin, id } = s.data ?? {}
@@ -219,7 +254,15 @@ await app.register(fastifyStatic, { root: resolve('data/covers'), prefix: '/cove
 
 // --- Cliente compilado (producción / túnel) ---
 if (existsSync('client-dist')) {
-  await app.register(fastifyStatic, { root: resolve('client-dist') })
+  await app.register(fastifyStatic, {
+    root: resolve('client-dist'),
+    cacheControl: false,
+    // /assets/* lleva el hash en el nombre: se guarda un año. Modelos y sonidos, un día. El index.html siempre se revalida.
+    setHeaders(res, path) {
+      const p = path.replace(/\\/g, '/')
+      res.setHeader('cache-control', p.includes('/assets/') ? 'public, max-age=31536000, immutable' : /\/(potato|sfx|avatars)\//.test(p) ? 'public, max-age=86400' : 'no-cache')
+    },
+  })
   app.setNotFoundHandler((req, reply) => (req.url.startsWith('/api/') ? reply.code(404).send({ error: 'no existe' }) : reply.sendFile('index.html')))
 }
 

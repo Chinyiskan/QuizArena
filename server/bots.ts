@@ -30,14 +30,22 @@ function answerFor(q: any) {
 
 for (let i = 0; i < +n; i++) {
   const s = io(process.env.BASE ?? 'http://localhost:3000')
-  let last = -1
-  s.on('connect', () => s.emit('player:join', pin, `${NAMES[i % 10]}${i >= 10 ? i : ''}`, `pix:${AVATARS[i % 10]}`, undefined, () => {}))
+  let last = -1, me = '', seq = -1
+  s.on('connect', () => s.emit('player:join', pin, `${NAMES[i % 10]}${i >= 10 ? i : ''}`, `pix:${AVATARS[i % 10]}`, undefined, (r: { id?: string }) => (me = r.id ?? me)))
   // modo tarea: responde, mira la retroalimentación y pasa a la siguiente, cada bot a su ritmo
   s.on('hw', (v) => {
     if (v.stage === 'answer') setTimeout(() => s.emit('hw:answer', answerFor(v.question)), 800 + Math.random() * 3000)
     if (v.stage === 'feedback') setTimeout(() => s.emit('hw:next'), 500 + Math.random() * 1500)
   })
   s.on('state', (st) => {
+    // papa 3D: solo actúa si tiene la papa (responde o la pasa a un vecino)
+    if (st.pot) {
+      const p = st.pot
+      if (p.holder !== me || p.seq === seq) return
+      if (p.stage === 'ask') (seq = p.seq), setTimeout(() => s.emit('player:answer', answerFor(p.question)), 1200 + Math.random() * 4000)
+      if (p.stage === 'pass') (seq = p.seq), setTimeout(() => s.emit('player:pass', pick(p.neighbors)), 300 + Math.random() * (p.free ? 1200 : 2500))
+      return
+    }
     if (st.phase !== 'question' || st.index === last) return
     last = st.index
     const answer = answerFor(st.question)

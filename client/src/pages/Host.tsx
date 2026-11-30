@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { motion } from 'motion/react'
 import { api, joinUrl, socket, useCountdown, useDash, useRoom, type LiveView, type RoomView } from '../lib.ts'
@@ -7,9 +7,12 @@ import { copyText } from '../browser.ts'
 import { Avatar, Board, Confetti, Logo, NextIn, Screen, MusicButton, SoundButton } from '../ui.tsx'
 import HwPanel from './HwPanel.tsx'
 import Control from './Control.tsx'
-import { Bolt, Bomb, Copy, Hand, Plus, Medal, Next, Pause, PowerX2, Reports, Sparkles, Target, Trophy, Wave, X } from '../icons.tsx'
+import { Bolt, Bomb, Copy, Flame, Hand, Plus, Medal, Next, Pause, PowerX2, Reports, Sparkles, Target, Trophy, Wave, X } from '../icons.tsx'
 import { BombBadge, BombReport } from '../bomb.tsx'
 import { STYLES, type Style } from '../../../shared/powers.ts'
+
+const PotatoStage = lazy(() => import('../potato/PotatoStage.tsx'))
+const PotatoLobby = lazy(() => import('../potato/PotatoStage.tsx').then((m) => ({ default: m.PotatoView })))
 
 const PAUSES = [5, 8, 12, 20]
 
@@ -38,12 +41,12 @@ function AutoControl({ s, pin, compact }: { s: LiveView; pin: string; compact?: 
   )
 }
 
-const STYLE_ICON: Record<Style, typeof Bomb> = { classic: Target, powers: PowerX2, bomb: Bomb }
+const STYLE_ICON: Record<Style, typeof Bomb> = { classic: Target, powers: PowerX2, bomb: Bomb, potato: Flame }
 
 /** Estilo de partida (solo en el lobby): clásico, con poderes o papa caliente. */
 function StylePicker({ s, pin }: { s: LiveView; pin: string }) {
   return (
-    <div role="radiogroup" aria-label="Modo de juego" className="mx-auto grid w-full max-w-3xl gap-3 sm:grid-cols-3">
+    <div role="radiogroup" aria-label="Modo de juego" className="mx-auto grid w-full max-w-4xl gap-3 sm:grid-cols-2 lg:grid-cols-4">
       {(Object.keys(STYLES) as Style[]).map((k) => {
         const Icon = STYLE_ICON[k], on = s.style === k
         return (
@@ -55,6 +58,23 @@ function StylePicker({ s, pin }: { s: LiveView; pin: string }) {
           </button>
         )
       })}
+    </div>
+  )
+}
+
+/** Papa 3D: bots de prueba para que el profe juegue solo desde su celular (no salen en los reportes). */
+function BotPicker({ s, pin }: { s: LiveView; pin: string }) {
+  const n = s.players.filter((p) => p.bot).length
+  return (
+    <div className="card mx-auto flex w-full max-w-4xl flex-wrap items-center justify-center gap-3 bg-paper p-3 text-edge">
+      <span className="font-display text-lg">Bots de prueba</span>
+      <div role="radiogroup" aria-label="Cantidad de bots de prueba" className="flex gap-1.5">
+        {[0, 1, 2, 3, 4, 5, 6].map((k) => (
+          <button key={k} role="radio" aria-checked={k === n} onClick={() => socket.emit('host:bots', pin, k)}
+            className={`h-10 w-10 rounded-xl border-[3px] border-edge font-display text-lg ${k === n ? 'bg-lime' : 'bg-white'}`}>{k}</button>
+        ))}
+      </div>
+      <span className="text-sm font-medium opacity-70">{n ? 'Responden y se pasan la papa como estudiantes. No salen en los reportes.' : 'Para probar solo: agrega bots y entra tú desde el celular.'}</span>
     </div>
   )
 }
@@ -175,6 +195,9 @@ function LiveHost({ s, pin }: { s: LiveView & { deadline: number; autoDeadline: 
     </header>
   )
 
+  if (s.style === 'potato' && s.phase === 'question' && s.pot)
+    return <Suspense fallback={<Screen>Cargando la arena 3D…</Screen>}><PotatoStage s={s} header={header} /></Suspense>
+
   if (s.phase === 'question' || s.phase === 'reveal')
     return (
       <Control
@@ -230,6 +253,14 @@ function LiveHost({ s, pin }: { s: LiveView & { deadline: number; autoDeadline: 
             </div>
           </section>
 
+          {s.style === 'potato' && (
+            <section className="card overflow-hidden !p-0" aria-label="Vestidor: los personajes de los que ya entraron">
+              <Suspense fallback={<div className="grid h-[min(48vh,460px)] place-items-center">Cargando el bosque…</div>}>
+                <PotatoLobby s={s} mode="lobby" className="h-[min(48vh,460px)]" />
+              </Suspense>
+            </section>
+          )}
+
           <section className="flex flex-wrap justify-center gap-3" aria-live="polite">
             {s.players.length === 0 && <p className="opacity-60">Esperando jugadores…</p>}
             {s.players.map((p) => (
@@ -243,8 +274,10 @@ function LiveHost({ s, pin }: { s: LiveView & { deadline: number; autoDeadline: 
 
           <AutoControl s={s} pin={pin} />
           <StylePicker s={s} pin={pin} />
+          {s.style === 'potato' && <BotPicker s={s} pin={pin} />}
           <div className="text-center">
-            <button className="btn btn-pink btn-big" disabled={!s.players.length} onClick={next}>
+            {s.style === 'potato' && <p className="text-center text-sm font-bold opacity-70">Papa 3D: se juega con 2 o más (mejor 4+). Solo usa las preguntas de V/F y opción múltiple de la lección.</p>}
+            <button className="btn btn-pink btn-big" disabled={s.style === 'potato' ? s.players.filter((p) => p.online).length < 2 : !s.players.length} onClick={next}>
               Empezar ({s.players.length}) <Bolt />
             </button>
           </div>
@@ -253,7 +286,7 @@ function LiveHost({ s, pin }: { s: LiveView & { deadline: number; autoDeadline: 
 
       {s.phase === 'podium' && (
         <>
-          <Podium players={s.players} bomb={s.style === 'bomb'} />
+          <Podium players={s.players} bomb={s.style === 'bomb' || s.style === 'potato'} />
           <div className="flex flex-wrap justify-center gap-3">
             {d?.reportId && <Link to={`/admin/reports/${d.reportId}`} className="btn btn-cyan btn-big"><Reports /> Ver reporte</Link>}
             <button className="btn btn-big" onClick={end}>Terminar</button>

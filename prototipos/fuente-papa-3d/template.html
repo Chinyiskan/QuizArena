@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Papa caliente 3D · QuizArena (prototipo)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&family=DM+Sans:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#120a24;--edge:#1a1033;--cream:#f6efdc;--lime:#b6ff3b;--pink:#ff4fa3;--cyan:#36e2ff;--sun:#ffd23f;--violet:#9b6bff;--fire:#ff6b35}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);color:var(--cream);font-family:"DM Sans",system-ui,sans-serif}
+#scene{position:fixed;inset:0;width:100%;height:100%;display:block}
+h1,h2,.banner,.tag b,.pick b,.btn{font-family:"Bricolage Grotesque","DM Sans",sans-serif;font-weight:800}
+.btn{border:3px solid var(--edge);background:var(--lime);color:var(--edge);font-size:22px;padding:12px 28px;border-radius:16px;box-shadow:0 6px 0 var(--edge);cursor:pointer;transition:transform .08s,box-shadow .08s}
+.btn:active{transform:translateY(5px);box-shadow:0 1px 0 var(--edge)}
+#lobby{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:24px 16px;pointer-events:none;transition:opacity .5s}
+#lobby>*{pointer-events:auto}
+#lobby.hide{opacity:0;pointer-events:none}#lobby.hide>*{pointer-events:none}
+.title{text-align:center}
+.title h1{margin:0;font-size:clamp(34px,6vw,64px);line-height:.95;letter-spacing:-1px;color:var(--sun);text-shadow:4px 4px 0 var(--edge)}
+.title h1 span{color:var(--pink)}
+.title p{margin:8px 0 0;opacity:.8}
+.panel{display:flex;flex-direction:column;align-items:center;gap:14px;width:min(860px,100%)}
+#cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;width:100%}
+.pick{background:var(--cream);color:var(--edge);border:3px solid var(--edge);border-radius:16px;box-shadow:0 5px 0 var(--edge);padding:10px;cursor:pointer;text-align:left;display:flex;flex-direction:column;gap:2px;border-top:10px solid var(--c);transition:transform .12s}
+.pick b{font-size:20px}.pick span{font-size:13px;opacity:.7}
+.pick.on{transform:translateY(-6px) rotate(-1.5deg);background:var(--c)}
+.row{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;align-items:center}
+.input{border:3px solid var(--edge);border-radius:14px;padding:10px 14px;font:700 18px "DM Sans",system-ui,sans-serif;width:190px;background:var(--cream);color:var(--edge)}
+.count{display:flex;align-items:center;gap:6px;background:#2b1a55;border:3px solid var(--edge);border-radius:14px;padding:6px 10px;font-weight:700}
+.count button{width:38px;height:38px;border-radius:10px;border:2px solid var(--edge);background:var(--cream);font:800 18px "Bricolage Grotesque",system-ui,sans-serif;cursor:pointer}
+.count button.on{background:var(--sun)}
+#hud{position:fixed;left:14px;top:14px;display:flex;gap:8px}
+#hud span{background:#2b1a55;border:3px solid var(--edge);border-radius:999px;padding:5px 12px;font-weight:700;font-size:14px}
+#mute{position:fixed;right:14px;top:14px;background:#2b1a55;color:var(--cream);border:3px solid var(--edge);border-radius:999px;padding:5px 12px;font:700 14px "DM Sans",system-ui,sans-serif;cursor:pointer}
+#labels{position:fixed;inset:0;pointer-events:none}
+.tag{position:absolute;left:0;top:0;background:var(--cream);color:var(--edge);border:3px solid var(--edge);border-radius:12px;padding:2px 9px;font-size:15px;white-space:nowrap;display:flex;gap:6px;align-items:center;box-shadow:0 3px 0 var(--edge);transition:background .2s,opacity .4s}
+.tag i{font-style:normal;font-size:11px;font-weight:800;background:var(--lime);border:2px solid var(--edge);border-radius:6px;padding:0 4px}
+.tag.holder{background:var(--fire);animation:pulse .5s infinite alternate}
+.tag.out{opacity:0}
+@keyframes pulse{to{scale:1.12}}
+#question{position:fixed;left:50%;top:56px;transform:translate(-50%,-30px);opacity:0;pointer-events:none;width:min(720px,calc(100% - 24px));background:var(--cream);color:var(--edge);border:3px solid var(--edge);border-radius:20px;box-shadow:0 7px 0 var(--edge);padding:14px 16px;transition:.3s}
+#question.show{opacity:1;transform:translate(-50%,0) rotate(-.6deg);pointer-events:auto}
+.who{font-weight:700;font-size:14px;display:flex;align-items:center;gap:8px;opacity:.85}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--fire);border:2px solid var(--edge);animation:pulse .4s infinite alternate}.dot.ok{background:var(--lime);animation:none}
+#question h2{margin:4px 0 8px;font-size:clamp(20px,3vw,28px);line-height:1.15}
+.opts{display:grid;gap:8px}.opts.n2{grid-template-columns:1fr 1fr}.opts.n3{grid-template-columns:1fr 1fr 1fr}
+.opt{position:relative;display:flex;align-items:center;gap:8px;border:3px solid var(--edge);border-radius:14px;padding:12px;font:800 18px "Bricolage Grotesque",system-ui,sans-serif;color:var(--edge);cursor:pointer;box-shadow:0 4px 0 var(--edge);text-align:left;transition:filter .2s,transform .1s}
+.opt:disabled{cursor:default}.opt:not(:disabled):hover{transform:translateY(-2px)}
+.o0{background:var(--cyan)}.o1{background:var(--pink)}.o2{background:var(--sun)}
+.shape{width:18px;height:18px;flex:none;background:var(--edge)}
+.o0 .shape{clip-path:polygon(50% 0,100% 100%,0 100%)}.o1 .shape{border-radius:50%}.o2 .shape{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.opt kbd{margin-left:auto;font:700 11px "DM Sans",system-ui,sans-serif;opacity:.6;border:2px solid currentColor;border-radius:5px;padding:0 4px}
+.opt em{position:absolute;right:8px;top:-12px;font:700 12px "DM Sans",system-ui,sans-serif;font-style:normal;background:var(--edge);color:var(--cream);border-radius:6px;padding:1px 6px}
+.opts:has(.right) .opt:not(.right):not(.wrong){filter:grayscale(1) opacity(.45)}
+.opt.right{background:var(--lime);transform:scale(1.04);outline:4px solid var(--lime);outline-offset:2px}
+.opt.wrong{background:#ff3b30;color:var(--cream);animation:shake .3s 2}
+@keyframes shake{25%{translate:-5px}75%{translate:5px}}
+.bar{height:8px;border:2px solid var(--edge);border-radius:99px;margin-top:10px;overflow:hidden;background:#fff}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--fire),var(--sun));transform-origin:left}
+#dirs{position:fixed;left:50%;bottom:22px;transform:translate(-50%,40px);opacity:0;pointer-events:none;display:grid;grid-template-columns:1fr 1fr;gap:12px;width:min(560px,calc(100% - 24px));transition:.25s}
+#dirs.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+#dirs button{border:3px solid var(--edge);border-radius:16px;background:var(--sun);color:var(--edge);font:800 24px "Bricolage Grotesque",system-ui,sans-serif;padding:16px;box-shadow:0 6px 0 var(--edge);cursor:pointer}
+#dirs button+button{background:var(--cyan)}
+#dirs kbd{font:800 22px "DM Sans",system-ui,sans-serif}
+#dirs .bar{grid-column:1/-1;margin:0}
+.banner{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%) scale(.6) rotate(-3deg);opacity:0;pointer-events:none;text-align:center;font-size:clamp(36px,6vw,70px);color:var(--sun);text-shadow:4px 4px 0 var(--edge);transition:.3s cubic-bezier(.3,1.6,.5,1);width:min(900px,92%)}
+.banner.show{opacity:1;transform:translate(-50%,-50%) scale(1) rotate(-3deg)}
+.banner small{display:block;font:700 clamp(15px,2vw,20px) "DM Sans",system-ui,sans-serif;color:var(--cream);text-shadow:none;background:#2b1a55;border:3px solid var(--edge);border-radius:14px;padding:6px 12px;margin:10px auto 0;width:fit-content}
+.banner.fire{color:var(--fire)}
+.banner.win{top:13%;font-size:clamp(30px,5vw,56px);pointer-events:auto;color:var(--lime)}
+.again{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);font-size:20px}.again:active{transform:translate(-50%,5px)}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}
+#flash.go{animation:flash .45s ease-out}
+@keyframes flash{0%{opacity:.85;background:#fff}40%{background:var(--sun)}100%{opacity:0}}
+@media (max-width:640px){#cards{grid-template-columns:1fr 1fr}.opts.n3{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="labels"></div>
+<div id="hud"></div>
+<button id="mute">Sonido: sí</button>
+<div id="lobby">
+  <div class="title"><h1>Papa <span>caliente</span> 3D</h1><p>Prototipo QuizArena · Misión 40: React Router</p></div>
+  <div class="panel">
+    <div id="cards"></div>
+    <div class="row">
+      <input id="name" class="input" maxlength="12" placeholder="Tu nombre">
+      <div class="count">Jugadores <button data-n="4">4</button><button data-n="5">5</button><button data-n="6" class="on">6</button><button data-n="7">7</button><button data-n="8">8</button></div>
+      <button id="start" class="btn">¡A jugar!</button>
+    </div>
+  </div>
+</div>
+<div id="question"></div>
+<div id="dirs"></div>
+<div id="banner" class="banner"></div>
+<div id="flash"></div>
+<script>/*BUNDLE*/</script>
+</body>
+</html>

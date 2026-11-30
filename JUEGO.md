@@ -21,6 +21,7 @@ Se puede entrar tarde a una partida en vivo (mientras no esté en el podio): emp
   - **Robo**: si aciertas rápido, le quitas puntos al 1.º.
   - **Apuesta**: si aciertas, x3; si fallas, pierdes los puntos de la pregunta.
 - **Papa caliente**: en cada pregunta hay bombas escondidas entre los jugadores (nadie sabe quién la tiene). Si tienes bomba y no aciertas del todo, explotas y pasas a mirar. Si aciertas, la desactivas. Gana quien se queda en pie.
+- **Papa 3D**: los personajes (stickmen) se pasan una papa en un claro del bosque, en la pantalla del profe. Al que le cae la papa responde una pregunta rápida (solo se usan las de V/F y opción múltiple). Si acierta, elige a qué vecino pasarla; si falla o se acaba el tiempo, BOOM y queda fuera. Cada jugador tiene 2 vidas: la primera explosión (o respuesta fallida) le quita una y sigue en pie, la segunda lo saca. Cuando se acaban las preguntas, la mecha es secreta y gana el último en pie. En el lobby cada estudiante viste a su personaje desde el celular (sombrero, gafas, ropa, colores, disfraces) y aparece en vivo en el vestidor del profe. Mínimo 2 jugadores; lo ideal, 4 o más.
 
 ## Puntaje
 

@@ -3,6 +3,7 @@ import type { Server } from 'socket.io'
 import { answerLabel, grade, hideAnswer, score, type Lesson, type Question } from '../shared/questions.ts'
 import { STEAL_MIN_LEFT, STYLES, bombOver, hideWrong, pickBombs, rollDrop, stealAmount, type Power, type Style } from '../shared/powers.ts'
 import { hwRooms, reports } from './db.ts'
+import { outfitToString, parseOutfit, randomOutfit, seedOf } from '../shared/outfit.ts'
 
 export type Phase = 'lobby' | 'question' | 'reveal' | 'podium'
 export type Mode = 'live' | 'homework'
@@ -19,6 +20,9 @@ type Player = {
   armed?: Power
   out?: number // papa caliente: pregunta en la que explotó (desde ahí, solo observa)
   lastAt?: number // tarea: última actividad (para ver quién lleva rato quieto)
+  outfit?: string // papa 3D: traje del personaje (shared/outfit.ts)
+  bot?: boolean // papa 3D: jugador de prueba que maneja el servidor (no sale en reportes)
+  lives?: number // papa 3D: vidas que le quedan (empieza con 2: aguanta una explosión)
 }
 type Answer = { value: unknown; at: number; credit: number } // credit: se califica al llegar, así el profe ve bien/mal EN VIVO
 
@@ -53,7 +57,36 @@ type Room = {
   autoAt: number
   autoTimer?: NodeJS.Timeout // también la cuenta de la tabla de posiciones
   boardUntil: number // fin de la tabla de posiciones (0 = no se está mostrando); sigue siendo phase 'reveal'
+  pot?: Pot // papa 3D: estado de la ronda (solo con style 'potato')
 }
+
+// ---------- Papa 3D: la papa pasa de mano en mano; quien la tiene responde ----------
+type PotStage = 'drop' | 'ask' | 'result' | 'pass' | 'fly' | 'boom' | 'intro'
+type Pot = {
+  seats: string[] // en pie, en el orden del círculo
+  holder: string
+  from?: string // quién la lanzó (para animar el vuelo)
+  stage: PotStage
+  endsAt: number
+  qs: number[] // índices de preguntas rápidas (V/F y opción múltiple) de la lección
+  qn: number // cuántas ya se preguntaron
+  free: boolean // se acabaron las preguntas: la próxima vez que se active, explota sin pregunta
+  fuseAt: number // SECRETO: cuándo explota en modo libre (0 = sin mecha)
+  boomPending: boolean // la mecha se acabó mientras volaba: explota al llegar
+  pick?: unknown
+  ok?: boolean
+  boom?: string
+  hit?: string // alguien recibió una explosión pero le quedaba otra vida: sigue en pie
+  outs: number // cuántos han explotado (para el orden del podio)
+  seq: number // cambia en cada etapa: el cliente anima al verlo cambiar
+  timer?: NodeJS.Timeout
+  fuse?: NodeJS.Timeout
+}
+const POT_LIVES = 2 // vidas por jugador: la primera explosión solo quita una
+const POT = { hit: 2000, drop: 1400, ask: 12000, okShow: 1700, badShow: 2800, pass: 4000, freePass: 2500, fly: 700, boom: 2600, intro: 3200, win: 4500, points: 100 }
+// mecha secreta: entre 5 y 12 s (las pruebas automáticas la acortan con PAPA_FUSE_MS=min,rango)
+const [FUSE_MIN, FUSE_RANGE] = (process.env.PAPA_FUSE_MS ?? '5000,7000').split(',').map(Number)
+export const POT_MIN = 2 // con menos no hay a quién pasarla (lo ideal son 4 o más)
 
 const BOARD_MS = 5000
 
@@ -100,6 +133,7 @@ export function reportOf(r: Room) {
     closed: r.mode === 'homework' ? r.closed : r.phase === 'podium',
     questions: qs.map((x) => ({ prompt: x.prompt, type: x.type })),
     players: [...r.players.values()]
+      .filter((p) => !p.bot) // los bots de prueba no cuentan
       .sort((a, b) => b.score - a.score)
       .map((p) => ({ name: p.name, avatar: p.avatar, score: p.score, results: qs.map((_, i) => p.results[i]?.credit ?? null) })),
   }
@@ -141,8 +175,10 @@ export function addPlayer(room: Room, name: string, avatar: string, id?: string)
   const back = id !== undefined && room.players.get(id)
   if (back) return ((back.key ??= randomUUID()), back) // reconexión
   if (room.mode === 'homework' ? room.closed : room.phase === 'podium') return 'locked' // en vivo: entrada tardía hasta el podio
-  const p: Player = { id: randomUUID(), key: randomUUID(), name: name.slice(0, 20), avatar, score: 0, streak: 0, online: true, pos: 0, awaiting: false, results: [], lastAt: Date.now() }
+  const pid = randomUUID()
+  const p: Player = { id: pid, key: randomUUID(), name: name.slice(0, 20), avatar, score: 0, streak: 0, online: true, pos: 0, awaiting: false, results: [], lastAt: Date.now(), outfit: outfitToString(randomOutfit(seedOf(pid))) }
   if (room.mode === 'live' && room.style === 'bomb' && room.index >= 0) p.out = room.index // papa caliente ya empezada: entra a observar
+  if (room.mode === 'live' && room.style === 'potato' && room.phase !== 'lobby') p.out = 0 // papa 3D ya empezada: entra a observar
   room.players.set(p.id, p)
   persist(room)
   return p
@@ -154,11 +190,11 @@ const q = (r: Room): Question | undefined => r.lesson.questions[r.index]
 export function view(r: Room) {
   const cur = q(r)
   // papa caliente: primero los vivos, luego quien explotó más tarde; el puntaje desempata
-  const alive = (p: Player) => (r.style === 'bomb' ? (p.out ?? Infinity) : 0)
+  const alive = (p: Player) => (r.style === 'bomb' || r.style === 'potato' ? (p.out ?? Infinity) : 0)
   // solo lo público de cada jugador: nada de clave, poderes guardados/activados ni resultados (eso va por el canal personal, `me`)
   const leaderboard = [...r.players.values()]
     .sort((a, b) => alive(b) - alive(a) || b.score - a.score)
-    .map(({ id, name, avatar, score, streak, online, out }) => ({ id, name, avatar, score, streak, online, out }))
+    .map(({ id, name, avatar, score, streak, online, out, outfit, bot, lives }) => ({ id, name, avatar, score, streak, online, out, outfit, bot, lives }))
   return {
     mode: 'live' as const,
     pin: r.pin,
@@ -189,6 +225,7 @@ export function view(r: Room) {
     autoLeftMs: r.phase === 'reveal' && r.auto ? Math.max(0, r.autoAt - Date.now()) : 0,
     // ms restantes de la tabla de posiciones entre el reveal y la siguiente pregunta (0 = no se muestra)
     boardMs: r.phase === 'reveal' ? Math.max(0, r.boardUntil - Date.now()) : 0,
+    pot: r.pot && potView(r, r.pot),
   }
 }
 
@@ -316,10 +353,11 @@ export function kick(r: Room, id: string) {
   if (!r.players.delete(id)) return false
   r.answers.delete(id)
   r.bombs.delete(id)
+  if (r.pot) potKick(r, r.pot, id)
   r.hides.delete(id)
   persist(r)
   if (r.mode === 'homework') emitHw(r)
-  else if (r.phase === 'question' && allIn(r)) reveal(r)
+  else if (r.phase === 'question' && r.style !== 'potato' && allIn(r)) reveal(r)
   else broadcast(r)
   return true
 }
@@ -418,6 +456,7 @@ export function setStyle(r: Room, style: string) {
   if (r.mode !== 'live' || r.phase !== 'lobby' || !Object.hasOwn(STYLES, style)) return // solo antes de empezar: cambiar las reglas a mitad sería injusto
   r.style = style as Style
   if (r.style !== 'powers') for (const p of r.players.values()) p.power = undefined
+  if (r.style !== 'potato') for (const p of r.players.values()) if (p.bot) r.players.delete(p.id) // los bots solo juegan la papa 3D
   broadcast(r)
 }
 
@@ -446,7 +485,7 @@ export function hostNext(r: Room) {
 
 /** El profe da más tiempo a la pregunta en curso (máx. 5 min en total desde ahora). */
 export function addTime(r: Room, secs: number) {
-  if (r.mode !== 'live' || r.phase !== 'question' || !(secs > 0)) return
+  if (r.mode !== 'live' || r.phase !== 'question' || r.style === 'potato' || !(secs > 0)) return
   r.endsAt = Math.min(r.endsAt + Math.min(secs, 60) * 1000, Date.now() + 300_000)
   clearTimeout(r.timer)
   r.timer = setTimeout(() => reveal(r), r.endsAt - Date.now() + 300)
@@ -455,6 +494,7 @@ export function addTime(r: Room, secs: number) {
 
 export function next(r: Room) {
   if (r.mode !== 'live') return
+  if (r.style === 'potato') return void (r.phase === 'lobby' && potStart(r)) // la papa 3D avanza sola
   clearTimeout(r.autoTimer)
   if (r.phase === 'question') return reveal(r) // "siguiente" durante la pregunta = cerrar y mostrar
   if (r.phase === 'podium') return
@@ -486,6 +526,7 @@ export function next(r: Room) {
 }
 
 export function answer(r: Room, playerId: string, value: unknown) {
+  if (r.style === 'potato') return potAnswer(r, playerId, value)
   if (r.mode !== 'live' || r.phase !== 'question' || !r.players.has(playerId) || r.answers.has(playerId) || r.players.get(playerId)!.out !== undefined) return
   r.answers.set(playerId, { value, at: Math.min(Date.now(), r.endsAt), credit: grade(q(r)!, value) })
   if (allIn(r)) return reveal(r)
@@ -500,7 +541,7 @@ export function setOnline(r: Room, playerId: string, online: boolean) {
   if (!p) return
   p.online = online
   // si el único que faltaba se fue, no hay que esperar al reloj
-  if (!online && r.mode === 'live' && r.phase === 'question' && r.answers.size && allIn(r)) reveal(r)
+  if (!online && r.mode === 'live' && r.phase === 'question' && r.style !== 'potato' && r.answers.size && allIn(r)) reveal(r)
 }
 
 export function closeRoom(pin: string) {
@@ -508,8 +549,232 @@ export function closeRoom(pin: string) {
   if (r) {
     clearTimeout(r.timer)
     clearTimeout(r.autoTimer)
+    clearTimeout(r.pot?.timer)
+    clearTimeout(r.pot?.fuse)
     if (r.mode === 'live') saveReport(r) // si el profe termina antes del podio, igual se guarda lo jugado
   }
   rooms.delete(pin)
   hwRooms.remove(pin)
+}
+
+// ---------- Papa 3D ----------
+const quick = (x: Question) => x.type === 'tf' || x.type === 'mcq'
+const pickOne = <T,>(xs: T[]) => xs[randomInt(xs.length)]
+
+function potStart(r: Room) {
+  const ids = [...r.players.values()].filter((p) => p.online && p.out === undefined).map((p) => p.id)
+  if (ids.length < POT_MIN) return
+  for (let i = ids.length - 1; i > 0; i--) { const j = randomInt(i + 1); [ids[i], ids[j]] = [ids[j], ids[i]] }
+  for (const p of r.players.values()) if (!ids.includes(p.id)) p.out = 0 // desconectados al empezar: observan
+  const qs = r.lesson.questions.flatMap((x, i) => (quick(x) ? [i] : []))
+  for (const id of ids) { const pl = r.players.get(id); if (pl) pl.lives = POT_LIVES }
+  r.pot = { seats: ids, holder: '', stage: 'drop', endsAt: 0, qs, qn: 0, free: qs.length === 0, fuseAt: 0, boomPending: false, outs: 0, seq: 0 }
+  r.phase = 'question'
+  r.index = -1
+  potDrop(r, r.pot)
+}
+
+function potSet(r: Room, pt: Pot, stage: PotStage, ms: number, then: () => void) {
+  clearTimeout(pt.timer)
+  pt.stage = stage
+  pt.seq++
+  pt.endsAt = Date.now() + ms
+  pt.timer = setTimeout(then, ms)
+  broadcast(r)
+  botTurn(r, pt)
+}
+
+/** Cae una papa nueva sobre alguien al azar. */
+function potDrop(r: Room, pt: Pot) {
+  pt.holder = pickOne(pt.seats)
+  pt.from = undefined
+  pt.boom = undefined
+  pt.hit = undefined
+  potSet(r, pt, 'drop', POT.drop, () => potCaught(r, pt))
+}
+
+/** Alguien acaba de recibir la papa: la mecha secreta corre mientras se la pasan. Si ya se acabó, se activa. */
+function potCaught(r: Room, pt: Pot) {
+  if (!pt.fuseAt) potFuse(r, pt)
+  if (pt.boomPending) return potDetonate(r, pt)
+  potSet(r, pt, 'pass', pt.free ? POT.freePass : POT.pass, () => potPass(r, pt, pickOne(neighbors(pt))))
+}
+
+/** La mecha se acabó en manos de quien la tiene: con preguntas pendientes le toca responder; sin preguntas, BOOM. */
+function potDetonate(r: Room, pt: Pot) {
+  clearTimeout(pt.fuse)
+  pt.fuseAt = 0
+  pt.boomPending = false
+  if (pt.free || pt.qn >= pt.qs.length) { pt.free = true; return potBoom(r, pt, pt.holder) }
+  r.index = pt.qs[pt.qn]
+  pt.pick = undefined
+  pt.ok = undefined
+  r.qStart = Date.now()
+  potSet(r, pt, 'ask', POT.ask, () => potResult(r, pt, undefined))
+}
+
+function potFuse(r: Room, pt: Pot) {
+  clearTimeout(pt.fuse)
+  pt.boomPending = false
+  const ms = FUSE_MIN + randomInt(FUSE_RANGE)
+  pt.fuseAt = Date.now() + ms
+  pt.fuse = setTimeout(() => (pt.stage === 'pass' ? potDetonate(r, pt) : (pt.boomPending = true)), ms)
+}
+
+const neighbors = (pt: Pot) => {
+  const i = pt.seats.indexOf(pt.holder), n = pt.seats.length
+  return [...new Set([pt.seats[(i - 1 + n) % n], pt.seats[(i + 1) % n]])].filter((id) => id !== pt.holder)
+}
+
+function potAnswer(r: Room, playerId: string, value: unknown) {
+  const pt = r.pot
+  if (!pt || pt.stage !== 'ask' || playerId !== pt.holder) return
+  potResult(r, pt, value)
+}
+
+function potResult(r: Room, pt: Pot, value: unknown) {
+  const cur = r.lesson.questions[r.index]
+  const p = r.players.get(pt.holder)
+  let ok = false
+  try { ok = value !== undefined && !!cur && grade(cur, value) === 1 } catch { ok = false }
+  pt.pick = value
+  pt.ok = ok
+  pt.qn++
+  if (p) {
+    p.results[r.index] = { credit: ok ? 1 : 0, gained: ok ? POT.points : 0, pick: !ok && value !== undefined && cur ? answerLabel(cur, value) : undefined }
+    if (ok) p.score += POT.points
+  }
+  potSet(r, pt, 'result', ok ? POT.okShow : POT.badShow, () => {
+    if (!ok) return potBoom(r, pt, pt.holder)
+    if (pt.qn >= pt.qs.length) { pt.free = true; return potSet(r, pt, 'intro', POT.intro, () => potCaught(r, pt)) } // era la última pregunta
+    potCaught(r, pt) // sobrevivió: la papa sigue y la mecha arranca de nuevo
+  })
+}
+
+/** El que tiene la papa eligió a quién pasarla (solo a sus vecinos). */
+export function potChoose(r: Room, playerId: string, target: string) {
+  const pt = r.pot
+  if (!pt || pt.stage !== 'pass' || playerId !== pt.holder || !neighbors(pt).includes(target)) return
+  potPass(r, pt, target)
+}
+
+function potPass(r: Room, pt: Pot, target: string | undefined) {
+  if (!target) return potBoom(r, pt, pt.holder)
+  pt.from = pt.holder
+  pt.holder = target
+  potSet(r, pt, 'fly', POT.fly, () => potCaught(r, pt))
+}
+
+function potBoom(r: Room, pt: Pot, id: string) {
+  clearTimeout(pt.fuse)
+  pt.fuseAt = 0
+  pt.boomPending = false
+  const p = r.players.get(id)
+  if (p && (p.lives ?? 1) > 1) { // le queda otra vida: la explosión le quita una y sigue en pie
+    p.lives = (p.lives ?? POT_LIVES) - 1
+    pt.hit = id
+    pt.boom = undefined
+    return potSet(r, pt, 'boom', POT.hit, () => potDrop(r, pt))
+  }
+  pt.hit = undefined
+  pt.boom = id
+  if (p) { p.lives = 0; p.out = ++pt.outs }
+  pt.seats = pt.seats.filter((x) => x !== id)
+  potSet(r, pt, 'boom', pt.seats.length <= 1 ? POT.boom + POT.win : POT.boom, () => (pt.seats.length <= 1 ? potEnd(r, pt) : potDrop(r, pt))) // el último: tiempo para que el ganador baile
+}
+
+function potEnd(r: Room, pt: Pot) {
+  clearTimeout(pt.timer)
+  clearTimeout(pt.fuse)
+  const w = r.players.get(pt.seats[0])
+  if (w) w.score += POT.points * 2 // premio al último en pie
+  r.phase = 'podium'
+  saveReport(r)
+  broadcast(r)
+}
+
+function potKick(r: Room, pt: Pot, id: string) {
+  if (!pt.seats.includes(id)) return
+  pt.seats = pt.seats.filter((x) => x !== id)
+  if (r.phase !== 'question') return
+  if (pt.seats.length <= 1) return potEnd(r, pt)
+  if (pt.holder === id && pt.stage !== 'boom') potDrop(r, pt)
+}
+
+/** Lo público de la papa: nunca la mecha secreta ni la respuesta mientras se pregunta. */
+function potView(r: Room, pt: Pot) {
+  const cur = r.lesson.questions[r.index]
+  const showQ = (pt.stage === 'ask' || pt.stage === 'result') && cur
+  return {
+    seats: pt.seats, holder: pt.holder, from: pt.from, stage: pt.stage, seq: pt.seq, free: pt.free,
+    leftMs: Math.max(0, pt.endsAt - Date.now()),
+    qn: pt.qn, qtotal: pt.qs.length,
+    boom: pt.stage === 'boom' ? pt.boom : undefined,
+    hit: pt.stage === 'boom' ? pt.hit : undefined,
+    neighbors: pt.stage === 'pass' ? neighbors(pt) : [],
+    question: showQ ? (pt.stage === 'ask' ? hideAnswer(cur, SALT) : cur) : undefined,
+    pick: pt.stage === 'result' ? pt.pick : undefined,
+    ok: pt.stage === 'result' ? pt.ok : undefined,
+  }
+}
+
+/** Papa 3D: el jugador se viste (se valida y se guarda en forma canónica). */
+export function setOutfit(r: Room, playerId: string, text: unknown) {
+  const p = r.players.get(playerId)
+  if (!p || r.mode !== 'live' || typeof text !== 'string') return
+  const next = outfitToString(parseOutfit(text, parseOutfit(p.outfit)))
+  if (next === p.outfit) return
+  p.outfit = next
+  broadcast(r)
+}
+
+// ---------- Papa 3D: bots de prueba (para que el profe pruebe solo) ----------
+const BOT_NAMES = ['Byte', 'Chispa', 'Tuerca', 'Pixel', 'Nano', 'Volt']
+const BOT_AVATARS = ['fox', 'cat', 'bear', 'panda', 'frog', 'owl']
+export const MAX_BOTS = BOT_NAMES.length
+
+/** Deja exactamente `n` bots en el lobby (0 = quitarlos todos). Solo en vivo, estilo papa 3D, antes de empezar. */
+export function setBots(r: Room, n: number) {
+  if (r.mode !== 'live' || r.style !== 'potato' || r.phase !== 'lobby' || !Number.isInteger(n)) return
+  n = Math.max(0, Math.min(MAX_BOTS, n))
+  const bots = [...r.players.values()].filter((p) => p.bot)
+  for (const p of bots.slice(n)) r.players.delete(p.id)
+  const used = new Set(bots.slice(0, n).map((p) => p.name))
+  for (let i = 0; bots.length < n && i < MAX_BOTS; i++) {
+    const name = `${BOT_NAMES[i]} (bot)`
+    if (used.has(name)) continue
+    const p = addPlayer(r, name, `pix:${BOT_AVATARS[i]}`)
+    if (p === 'locked') break
+    p.bot = true
+    bots.push(p)
+  }
+  broadcast(r)
+}
+
+/**
+ * Si la papa la tiene un bot, actúa como un estudiante: piensa un rato, acierta ~75 % y la pasa a un vecino al azar.
+ * Cada acción revisa que la etapa siga siendo la misma (seq) antes de hacer algo.
+ */
+function botTurn(r: Room, pt: Pot) {
+  const p = r.players.get(pt.holder)
+  if (!p?.bot) return
+  const seq = pt.seq
+  const still = () => r.pot === pt && pt.seq === seq
+  if (pt.stage === 'ask') {
+    const cur = r.lesson.questions[r.index]
+    setTimeout(() => {
+      if (!still() || !cur) return
+      const ok = Math.random() < 0.75
+      let value: unknown
+      if (cur.type === 'tf') value = ok ? cur.data.correct : !cur.data.correct
+      else if (cur.type === 'mcq') {
+        const wrong = cur.data.options.map((_, i) => i).filter((i) => i !== cur.data.correct)
+        value = ok || !wrong.length ? cur.data.correct : pickOne(wrong)
+      }
+      potAnswer(r, p.id, value)
+    }, 1500 + randomInt(4500))
+  }
+  if (pt.stage === 'pass') {
+    setTimeout(() => { if (still()) potChoose(r, p.id, pickOne(neighbors(pt))) }, 400 + randomInt(1400))
+  }
 }

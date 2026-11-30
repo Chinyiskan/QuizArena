@@ -230,7 +230,12 @@ function unlock() {
 export type Track = 'lobby' | 'game' | 'podium'
 const MUSIC_VOL = 0.32
 const musicKey = () => `qa-mus2-${role()}`
-export const isMusicOn = () => read(musicKey(), role() === 'play')
+// En el celular la música arranca encendida, salvo con internet lento, ahorro de datos o equipo modesto: ahí son 1-2 MB de streaming que se disputan el ancho de banda con el 3D.
+const modest = () => {
+  const n = navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string }; deviceMemory?: number }
+  return !!n.connection?.saveData || /^(slow-2g|2g|3g)$/.test(n.connection?.effectiveType ?? '') || (n.deviceMemory ?? 8) <= 2
+}
+export const isMusicOn = () => read(musicKey(), role() === 'play' && !modest())
 let current: { track: Track; el: HTMLAudioElement } | undefined
 let wanted: Track | null = null
 

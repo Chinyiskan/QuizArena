@@ -11,6 +11,8 @@ import { PIXEL_NAMES } from '../pixel.tsx'
 import { registry } from '../types/registry.tsx'
 import { Standings } from '../standings.tsx'
 import HwPlay from './HwPlay.tsx'
+import PotatoPhone from '../potato/PotatoPhone.tsx'
+import PotatoDresser from '../potato/PotatoDresser.tsx'
 import { Game, Hand, Shuffle, Medal, Party, Question, Rocket, Star, StatusIcon, Wave } from '../icons.tsx'
 
 type Me = { id?: string; key?: string; name: string; avatar: string } // key: secreta, prueba que este celular es este jugador al reconectar
@@ -178,6 +180,9 @@ export default function Play() {
   const answeredIt = !!s && priv.answered === s.index
   const sent = !!s && (sentIdx === s.index || answeredIt)
 
+  // papa 3D: el celular en horizontal muestra la escena completa (reemplaza toda la pantalla)
+  if (s?.style === 'potato' && s.phase === 'question' && s.pot) return <PotatoPhone s={s} meId={me.id} at={s.at} />
+
   return (
     <Screen className="flex flex-col gap-5">
       <header className="flex items-center gap-3">
@@ -188,18 +193,20 @@ export default function Play() {
         <SoundButton />
       </header>
 
-      {(!s || s.phase === 'lobby') && (
+      {s?.phase === 'lobby' && s.style === 'potato' && <PotatoDresser current={mine?.outfit} />}
+
+      {(!s || (s.phase === 'lobby' && s.style !== 'potato')) && (
         <div className="grid flex-1 place-items-center text-center">
           <div className="space-y-4">
             <div className="float inline-block"><Avatar value={me.avatar} size={140} /></div>
             <h1 role="status" className="text-4xl">¡Estás dentro, {me.name}!</h1>
             <p className="opacity-70">{s ? `${s.players.length} jugando` : ''} · mira la pantalla del profe</p>
-            {s && <p className="mx-auto max-w-xs text-sm font-bold opacity-70"><b className="font-display">{STYLES[s.style].name}:</b> {s.style === 'powers' ? `mientras juegas ganas poderes (${Object.values(POWERS).map((p) => p.name).join(', ')}). ¡Úsalos con cabeza!` : s.style === 'bomb' ? 'en cada pregunta hay bombas escondidas y nadie sabe quién las tiene. Si te toca y fallas: BOOM.' : STYLES.classic.desc}</p>}
+            {s && <p className="mx-auto max-w-xs text-sm font-bold opacity-70"><b className="font-display">{STYLES[s.style].name}:</b> {s.style === 'powers' ? `mientras juegas ganas poderes (${Object.values(POWERS).map((p) => p.name).join(', ')}). ¡Úsalos con cabeza!` : s.style === 'bomb' ? 'en cada pregunta hay bombas escondidas y nadie sabe quién las tiene. Si te toca y fallas: BOOM.' : s.style === 'potato' ? 'pon el celular en horizontal. Pasa la papa a tus vecinos: puede explotar en cualquier momento y, cuando pase, te toca una pregunta. Si fallas: BOOM.' : STYLES.classic.desc}</p>}
           </div>
         </div>
       )}
 
-      {s?.phase === 'question' && q && R && (
+      {s?.phase === 'question' && s.style !== 'potato' && q && R && (
         <>
           <div className="flex flex-wrap items-center gap-3">
             <Ring left={left} total={q.time} />
@@ -291,7 +298,7 @@ export default function Play() {
           {rank === 0 && <Confetti />}
           <motion.div initial={{ scale: 0.5 }} animate={{ scale: 1 }} className="card bg-sun p-6 text-center">
             <div className="grid place-items-center text-7xl">{rank < 3 ? <Medal rank={rank} size="5rem" /> : <Party />}</div>
-            <h1 role="status" className="text-3xl">{rank === 0 ? (s.style === 'bomb' ? '¡ÚLTIMO EN PIE!' : '¡CAMPEÓN!') : `Terminaste #${rank + 1}`}</h1>
+            <h1 role="status" className="text-3xl">{rank === 0 ? (s.style === 'bomb' || s.style === 'potato' ? '¡ÚLTIMO EN PIE!' : '¡CAMPEÓN!') : `Terminaste #${rank + 1}`}</h1>
             <p className="font-display text-xl">{mine?.score} puntos</p>
           </motion.div>
           <Board players={s.players} meId={me.id} limit={8} />

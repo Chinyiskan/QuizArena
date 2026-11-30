@@ -1,0 +1,16 @@
+{
+  "title": "Papa 3D · Misión 40: React Router",
+  "emoji": "flame", "folder": "", "cover": "",
+  "questions": [
+    { "id": "p1", "type": "tf", "prompt": "BrowserRouter va en main.jsx, envolviendo a <App />.", "time": 12, "points": 100, "data": { "correct": true } },
+    { "id": "p2", "type": "mcq", "prompt": "¿Qué prop de <Route> dice qué componente pintar?", "time": 12, "points": 100, "data": { "options": ["path", "element", "to"], "correct": 1 } },
+    { "id": "p3", "type": "tf", "prompt": "Con React Router, cada cambio de página pide otro HTML al servidor.", "time": 12, "points": 100, "data": { "correct": false } },
+    { "id": "p4", "type": "mcq", "prompt": "¿Cuál cambia de página SIN recargar?", "time": 12, "points": 100, "data": { "options": ["<a href>", "<Link>"], "correct": 1 } },
+    { "id": "p5", "type": "tf", "prompt": "NavLink le pone la clase active al enlace de la página actual.", "time": 12, "points": 100, "data": { "correct": true } },
+    { "id": "p6", "type": "mcq", "prompt": "¿Dónde se pinta la página hija dentro de un layout?", "time": 12, "points": 100, "data": { "options": ["<Outlet />", "<Route />", "<main />"], "correct": 0 } },
+    { "id": "p7", "type": "mcq", "prompt": "¿Qué path atrapa las direcciones que no existen?", "time": 12, "points": 100, "data": { "options": ["\"/\"", "\"*\"", "\"404\""], "correct": 1 } },
+    { "id": "p8", "type": "tf", "prompt": "Si falta BrowserRouter, la pantalla queda en blanco.", "time": 12, "points": 100, "data": { "correct": true } },
+    { "id": "p9", "type": "mcq", "prompt": "Navegas con <a href>. El carrito guardado en App…", "time": 12, "points": 100, "data": { "options": ["se mantiene", "se vacía"], "correct": 1 } },
+    { "id": "p10", "type": "mcq", "prompt": "¿De qué paquete se importa Link?", "time": 12, "points": 100, "data": { "options": ["react", "react-router", "react-dom"], "correct": 1 } }
+  ]
+}

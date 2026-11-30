@@ -1,14 +1,14 @@
-import { StrictMode } from 'react'
+import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import './index.css'
 import Home from './pages/Home.tsx'
 import Play from './pages/Play.tsx'
-import Admin from './pages/Admin.tsx'
-import Editor from './pages/Editor.tsx'
-import Host from './pages/Host.tsx'
-import Reports from './pages/Reports.tsx'
-import Report from './pages/Report.tsx'
+const Admin = lazy(() => import('./pages/Admin.tsx')) // el profe carga esto; los celulares no
+const Editor = lazy(() => import('./pages/Editor.tsx')) // el profe carga esto; los celulares no
+const Host = lazy(() => import('./pages/Host.tsx')) // el profe carga esto; los celulares no
+const Reports = lazy(() => import('./pages/Reports.tsx')) // el profe carga esto; los celulares no
+const Report = lazy(() => import('./pages/Report.tsx')) // el profe carga esto; los celulares no
 import { MotionConfig } from 'motion/react'
 import ErrorBoundary from './ErrorBoundary.tsx'
 import { installClicks } from './sound.ts'
@@ -20,6 +20,7 @@ createRoot(document.getElementById('root')!).render(
     <ErrorBoundary>
     <MotionConfig reducedMotion="user">
     <BrowserRouter>
+    <Suspense fallback={null}>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/play/:pin" element={<Play />} />
@@ -29,6 +30,7 @@ createRoot(document.getElementById('root')!).render(
         <Route path="/admin/reports/:id" element={<Report />} />
         <Route path="/host/:pin" element={<Host />} />
       </Routes>
+    </Suspense>
     </BrowserRouter>
     </MotionConfig>
     </ErrorBoundary>

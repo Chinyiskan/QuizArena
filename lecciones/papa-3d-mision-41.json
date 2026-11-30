@@ -1,0 +1,261 @@
+{
+  "title": "Papa 3D · Misión 41: Rutas con datos",
+  "emoji": "flame",
+  "folder": "",
+  "cover": "",
+  "questions": [
+    {
+      "id": "p1",
+      "type": "tf",
+      "prompt": "En path=\"producto/:id\", los dos puntos indican que ese tramo de la dirección cambia.",
+      "time": 12,
+      "points": 100,
+      "data": {
+        "correct": true
+      }
+    },
+    {
+      "id": "p2",
+      "type": "mcq",
+      "prompt": "¿Qué hook lee el 3 de /producto/3?",
+      "time": 12,
+      "points": 100,
+      "data": {
+        "options": [
+          "useParams",
+          "useNavigate",
+          "useSearchParams"
+        ],
+        "correct": 0
+      }
+    },
+    {
+      "id": "p3",
+      "type": "tf",
+      "prompt": "useParams entrega el id como número.",
+      "time": 12,
+      "points": 100,
+      "data": {
+        "correct": false
+      }
+    },
+    {
+      "id": "p4",
+      "type": "mcq",
+      "prompt": "¿Cuánto da \"3\" === 3?",
+      "time": 12,
+      "points": 100,
+      "data": {
+        "options": [
+          "true",
+          "false"
+        ],
+        "correct": 1
+      }
+    },
+    {
+      "id": "p5",
+      "type": "mcq",
+      "prompt": "¿Qué convierte el texto \"3\" en el número 3?",
+      "time": 12,
+      "points": 100,
+      "data": {
+        "options": [
+          "Number(id)",
+          "String(id)"
+        ],
+        "correct": 0
+      }
+    },
+    {
+      "id": "p6",
+      "type": "tf",
+      "prompt": "La ruta producto/:id también coincide con /producto/abc.",
+      "time": 12,
+      "points": 100,
+      "data": {
+        "correct": true
+      }
+    },
+    {
+      "id": "p7",
+      "type": "tf",
+      "prompt": "La dirección /producto, sin número, cae en la ruta producto/:id.",
+      "time": 12,
+      "points": 100,
+      "data": {
+        "correct": false
+      }
+    },
+    {
+      "id": "p8",
+      "type": "mcq",
+      "prompt": "Con const { piezaId } = useParams() y la ruta producto/:id, ¿cuánto vale piezaId?",
+      "time": 12,
+      "points": 100,
+      "data": {
+        "options": [
+          "El id de la URL",
+          "undefined"
+        ],
+        "correct": 1
+      }
+    },
+    {
+      "id": "p9",
+      "type": "mcq",
+      "prompt": "¿Qué enlace lleva a la pieza 3?",
+      "time": 12,
+      "points": 100,
+      "data": {
+        "options": [
+          "to={`/producto/${producto.id}`}",
+          "to=\"/producto/producto.id\""
+        ],
+        "correct": 0
+      }
+    },
+    {
+      "id": "p10",
+      "type": "mcq",
+      "prompt": "¿Qué va en el arreglo de dependencias para que la ficha cambie cuando cambia la URL?",
+      "time": 12,
+      "points": 100,
+      "data": {
+        "options": [
+          "[id]",
+          "[]"
+        ],
+        "correct": 0
+      }
+    },
+    {
+      "id": "p11",
+      "type": "tf",
+      "prompt": "Con useEffect(..., []), pasar de /producto/3 a /producto/4 con un Link vuelve a pedir la ficha.",
+      "time": 12,
+      "points": 100,
+      "data": {
+        "correct": false
+      }
+    },
+    {
+      "id": "p12",
+      "type": "mcq",
+      "prompt": "Pides /api/fichas/99.json y esa ficha no existe. ¿Qué responde el servidor?",
+      "time": 12,
+      "points": 100,
+      "data": {
+        "options": [
+          "404",
+          "200",
+          "500"
+        ],
+        "correct": 0
+      }
+    },
+    {
+      "id": "p13",
+      "type": "tf",
+      "prompt": "response.ok vale false cuando el servidor responde 404.",
+      "time": 12,
+      "points": 100,
+      "data": {
+        "correct": true
+      }
+    },
+    {
+      "id": "p14",
+      "type": "mcq",
+      "prompt": "¿Qué hace navigate(-1)?",
+      "time": 12,
+      "points": 100,
+      "data": {
+        "options": [
+          "Vuelve una página atrás",
+          "Recarga la página",
+          "Va a la portada"
+        ],
+        "correct": 0
+      }
+    },
+    {
+      "id": "p15",
+      "type": "tf",
+      "prompt": "Con onClick={navigate(-1)}, la navegación espera a que hagan clic.",
+      "time": 12,
+      "points": 100,
+      "data": {
+        "correct": false
+      }
+    },
+    {
+      "id": "p16",
+      "type": "mcq",
+      "prompt": "¿Cuál se escribe bien dentro de un botón?",
+      "time": 12,
+      "points": 100,
+      "data": {
+        "options": [
+          "onClick={() => navigate(-1)}",
+          "onClick={navigate(-1)}"
+        ],
+        "correct": 0
+      }
+    },
+    {
+      "id": "p17",
+      "type": "mcq",
+      "prompt": "En /catalogo?orden=precio, ¿qué devuelve searchParams.get(\"orden\")?",
+      "time": 12,
+      "points": 100,
+      "data": {
+        "options": [
+          "\"precio\"",
+          "null",
+          "undefined"
+        ],
+        "correct": 0
+      }
+    },
+    {
+      "id": "p18",
+      "type": "mcq",
+      "prompt": "En /catalogo, sin ?orden, ¿qué devuelve searchParams.get(\"orden\")?",
+      "time": 12,
+      "points": 100,
+      "data": {
+        "options": [
+          "null",
+          "\"\"",
+          "undefined"
+        ],
+        "correct": 0
+      }
+    },
+    {
+      "id": "p19",
+      "type": "tf",
+      "prompt": "Un filtro guardado en la URL aguanta la recarga y se puede compartir.",
+      "time": 12,
+      "points": 100,
+      "data": {
+        "correct": true
+      }
+    },
+    {
+      "id": "p20",
+      "type": "mcq",
+      "prompt": "Si falta el :id, la ruta no coincide. Si falta ?orden en /catalogo, ¿qué pasa?",
+      "time": 12,
+      "points": 100,
+      "data": {
+        "options": [
+          "La página se pinta igual",
+          "La ruta no coincide"
+        ],
+        "correct": 0
+      }
+    }
+  ]
+}

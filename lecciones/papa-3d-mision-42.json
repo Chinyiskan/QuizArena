@@ -1,0 +1,200 @@
+{
+  "title": "Papa 3D · M42 Estado que viaja",
+  "emoji": "flame",
+  "folder": "",
+  "cover": "",
+  "questions": [
+    {
+      "id": "p1",
+      "type": "tf",
+      "prompt": "Prop drilling es pasar una prop por componentes que no la usan.",
+      "time": 10,
+      "points": 100,
+      "data": {
+        "correct": true
+      }
+    },
+    {
+      "id": "p2",
+      "type": "mcq",
+      "prompt": "En el 4.0, ¿quién llama de verdad a onAgregar?",
+      "time": 12,
+      "points": 100,
+      "data": {
+        "options": [
+          "TarjetaProducto",
+          "Catalogo"
+        ],
+        "correct": 0
+      }
+    },
+    {
+      "id": "p3",
+      "type": "tf",
+      "prompt": "PaginaCatalogo usa onAgregar en su propio botón.",
+      "time": 10,
+      "points": 100,
+      "data": {
+        "correct": false
+      }
+    },
+    {
+      "id": "p4",
+      "type": "mcq",
+      "prompt": "Si un nivel del medio olvida pasar onAgregar, al hacer clic sale...",
+      "time": 12,
+      "points": 100,
+      "data": {
+        "options": [
+          "El aviso de producto agregado",
+          "onAgregar is not a function"
+        ],
+        "correct": 1
+      }
+    },
+    {
+      "id": "p5",
+      "type": "mcq",
+      "prompt": "¿Con qué función se crea un contexto?",
+      "time": 12,
+      "points": 100,
+      "data": {
+        "options": [
+          "createContext",
+          "useContext"
+        ],
+        "correct": 0
+      }
+    },
+    {
+      "id": "p6",
+      "type": "tf",
+      "prompt": "En createContext(null), el null es el valor por defecto.",
+      "time": 10,
+      "points": 100,
+      "data": {
+        "correct": true
+      }
+    },
+    {
+      "id": "p7",
+      "type": "mcq",
+      "prompt": "¿Dónde se guarda PilotoContext.jsx?",
+      "time": 12,
+      "points": 100,
+      "data": {
+        "options": [
+          "public/api/",
+          "src/context/"
+        ],
+        "correct": 1
+      }
+    },
+    {
+      "id": "p8",
+      "type": "tf",
+      "prompt": "El Provider envuelve a los componentes que pueden leer su value.",
+      "time": 10,
+      "points": 100,
+      "data": {
+        "correct": true
+      }
+    },
+    {
+      "id": "p9",
+      "type": "mcq",
+      "prompt": "¿Qué prop del Provider lleva los datos?",
+      "time": 12,
+      "points": 100,
+      "data": {
+        "options": [
+          "value",
+          "children"
+        ],
+        "correct": 0
+      }
+    },
+    {
+      "id": "p10",
+      "type": "tf",
+      "prompt": "En value={{ piloto, ascender }}, las llaves de adentro forman un objeto.",
+      "time": 10,
+      "points": 100,
+      "data": {
+        "correct": true
+      }
+    },
+    {
+      "id": "p11",
+      "type": "mcq",
+      "prompt": "¿Qué hook lee un contexto desde un hijo lejano?",
+      "time": 12,
+      "points": 100,
+      "data": {
+        "options": [
+          "useEffect",
+          "useContext"
+        ],
+        "correct": 1
+      }
+    },
+    {
+      "id": "p12",
+      "type": "tf",
+      "prompt": "Si el value del Provider cambia, los componentes que lo leen se repintan.",
+      "time": 10,
+      "points": 100,
+      "data": {
+        "correct": true
+      }
+    },
+    {
+      "id": "p13",
+      "type": "mcq",
+      "prompt": "¿Qué va entre los paréntesis de useContext para leer al piloto?",
+      "time": 12,
+      "points": 100,
+      "data": {
+        "options": [
+          "PilotoContext",
+          "PilotoProvider"
+        ],
+        "correct": 0
+      }
+    },
+    {
+      "id": "p14",
+      "type": "tf",
+      "prompt": "Sin Provider arriba, useContext(PilotoContext) devuelve un objeto vacío.",
+      "time": 10,
+      "points": 100,
+      "data": {
+        "correct": false
+      }
+    },
+    {
+      "id": "p15",
+      "type": "mcq",
+      "prompt": "Un dato que va del padre a su hijo directo, ¿qué usa?",
+      "time": 12,
+      "points": 100,
+      "data": {
+        "options": [
+          "Contexto",
+          "Props"
+        ],
+        "correct": 1
+      }
+    },
+    {
+      "id": "p16",
+      "type": "tf",
+      "prompt": "Un Provider dentro de una página conserva su estado al salir de ella.",
+      "time": 10,
+      "points": 100,
+      "data": {
+        "correct": false
+      }
+    }
+  ]
+}

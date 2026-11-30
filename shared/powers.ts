@@ -1,7 +1,7 @@
 // Poderes y modos del juego en vivo. Lógica pura (la usan el servidor y las pruebas); los textos también los muestra la UI.
 export type Power = 'x2' | 'shield' | 'fifty' | 'steal' | 'bet'
 /** Estilo de partida que elige el profe en el lobby. */
-export type Style = 'classic' | 'powers' | 'bomb'
+export type Style = 'classic' | 'powers' | 'bomb' | 'potato'
 
 export const POWERS: Record<Power, { name: string; desc: string }> = {
   x2: { name: 'Doble', desc: 'Esta pregunta vale el doble si aciertas.' },
@@ -15,6 +15,7 @@ export const STYLES: Record<Style, { name: string; desc: string }> = {
   classic: { name: 'Clásico', desc: 'Puntos por acierto y velocidad. Sin sorpresas.' },
   powers: { name: 'Con poderes', desc: 'Caen poderes al azar, más a quien va atrás.' },
   bomb: { name: 'Papa caliente', desc: 'Bombas escondidas. Si te toca y fallas: BOOM, quedas fuera.' },
+  potato: { name: 'Papa 3D', desc: 'Se pasan la papa en 3D. Si te llega, responde rápido; si fallas: BOOM.' },
 }
 
 /**
