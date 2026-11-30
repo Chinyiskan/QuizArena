@@ -67,7 +67,8 @@ export function glowTexture(inner = 'rgba(255,255,255,1)', outer = 'rgba(255,255
 }
 
 /** Arma el bosque alrededor de un claro de radio `clear`. Devuelve { update(dt, t) }. */
-export function buildForest(scene, models, { clear = 7, renderer }) {
+export function buildForest(scene, models, { clear = 7, renderer, lite = false }) {
+  const grass = lite ? 0.5 : 1 // en el celular: la mitad del pasto y sin sombras proyectadas
   // cielo: degradado en una esfera grande
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(90, 32, 16),
@@ -91,7 +92,7 @@ export function buildForest(scene, models, { clear = 7, renderer }) {
   sun.shadow.bias = -0.0004
   sun.shadow.normalBias = 0.03
   scene.add(sun, sun.target)
-  renderer.shadowMap.enabled = true
+  renderer.shadowMap.enabled = !lite
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
 
   // suelo
@@ -113,15 +114,23 @@ export function buildForest(scene, models, { clear = 7, renderer }) {
 
   const blob = new THREE.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false })
   const blobGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
+  // Nada se dibuja uno por uno: se anotan las posiciones y al final va un InstancedMesh por malla (muchísimas menos llamadas a la GPU).
+  const placed = new Map() // 'modelo|sombra' -> matrices
+  const blobs = []
+  const UP = new THREE.Vector3(0, 1, 0)
+  const matrix = (x, y, z, rot, sx, sy = sx) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(UP, rot), new THREE.Vector3(sx, sy, sx))
   const place = (name, x, z, { s = 1, rot = Math.random() * Math.PI * 2, shadow = 0, cast = false } = {}) => {
-    const src = models.get(name)
-    if (!src) return null
-    const o = src.clone()
-    o.position.set(x, 0, z); o.rotation.y = rot; o.scale.setScalar(s)
-    if (cast) o.traverse((c) => c.isMesh && (c.castShadow = true))
-    scene.add(o)
-    if (shadow) { const b = new THREE.Mesh(blobGeo, blob); b.scale.setScalar(shadow * s); b.position.set(x, 0.015, z); scene.add(b) }
-    return o
+    if (!models.has(name)) return
+    const key = `${name}|${cast ? 1 : ''}`
+    if (!placed.has(key)) placed.set(key, [])
+    placed.get(key).push(matrix(x, 0, z, rot, s))
+    if (shadow) blobs.push(matrix(x, 0.015, z, 0, shadow * s))
+  }
+  const instances = (geometry, material, matrices, cast = false) => {
+    const inst = new THREE.InstancedMesh(geometry, material, matrices.length)
+    matrices.forEach((m, i) => inst.setMatrixAt(i, m))
+    inst.castShadow = cast
+    scene.add(inst)
   }
   // ¿Tapa la vista? La cámara mira desde +z: delante (z grande, |x| chico) solo cosas bajitas.
   const inFront = (x, z) => z > clear * 0.35 && Math.abs(x) < clear * 1.7
@@ -169,19 +178,28 @@ export function buildForest(scene, models, { clear = 7, renderer }) {
     let mesh
     src?.traverse((o) => { if (!mesh && o.isMesh) mesh = o })
     if (!mesh) continue
-    const inst = new THREE.InstancedMesh(mesh.geometry, mesh.material, count)
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3()
-    for (let i = 0; i < count; i++) {
+    instances(mesh.geometry, mesh.material, Array.from({ length: Math.round(count * grass) }, () => {
       const a = rnd(0, Math.PI * 2), r = rMin + Math.pow(Math.random(), 0.7) * (rMax - rMin)
-      p.set(Math.cos(a) * r, 0, Math.sin(a) * r)
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd(0, Math.PI * 2))
+      const x = Math.cos(a) * r, z = Math.sin(a) * r
       // delante de la cámara el pasto va bajito para no tapar a los personajes
-      const s = rnd(0.7, 1.4) * (r < clear ? 0.6 : 1) * (inFront(p.x, p.z) ? 0.45 : 1)
-      sc.set(s, s * rnd(0.8, 1.3), s)
-      inst.setMatrixAt(i, m4.compose(p, q, sc))
-    }
-    scene.add(inst)
+      const s = rnd(0.7, 1.4) * (r < clear ? 0.6 : 1) * (inFront(x, z) ? 0.45 : 1)
+      return matrix(x, 0, z, rnd(0, Math.PI * 2), s, s * rnd(0.8, 1.3))
+    }))
   }
+
+  // cada malla conserva su sitio dentro del modelo (la raíz la reemplaza la matriz de cada copia, como antes al clonar)
+  for (const [key, matrices] of placed) {
+    const [name, cast] = key.split('|')
+    const root = models.get(name)
+    root.updateWorldMatrix(true, true)
+    const inv = root.matrixWorld.clone().invert()
+    root.traverse((o) => {
+      if (!o.isMesh) return
+      const local = inv.clone().multiply(o.matrixWorld)
+      instances(o.geometry, o.material, matrices.map((m) => m.clone().multiply(local)), !!cast)
+    })
+  }
+  instances(blobGeo, blob, blobs)
 
   // luciérnagas / polen flotando
   const N = 90, pos = new Float32Array(N * 3), seeds = []

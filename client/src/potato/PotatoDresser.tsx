@@ -2,11 +2,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { socket } from '../lib.ts'
 import { play } from '../sound.ts'
-import { COLORS, SLOTS, outfitToString, parseOutfit, randomOutfit, type Outfit } from '../../../shared/outfit.ts'
+import { COLORS, SLOTS, outfitToString, parseOutfit, randomOutfit, wear, type Outfit } from '../../../shared/outfit.ts'
 import { Back, Next, Shuffle } from '../icons.tsx'
-import type { PotatoPreview } from './preview.js'
+import type { PotatoPreview, PreviewView } from './preview.js'
 
 const SAVED = 'qa-outfit' // el traje se recuerda entre partidas en este celular
+const VIEW_OF: Partial<Record<keyof Outfit, PreviewView>> = { f: 'head', g: 'head', h: 'head', p: 'legs', q: 'legs', s: 'legs' }
 const ROWS: { k: keyof Outfit; color?: keyof Outfit }[] = [
   { k: 'h' }, { k: 'g' }, { k: 'f' }, { k: 't', color: 'u' }, { k: 'p', color: 'q' }, { k: 's' }, { k: 'w' }, { k: 'c' },
 ]
@@ -31,33 +32,40 @@ export default function PotatoDresser({ current }: { current?: string }) {
   const prev = useRef<PotatoPreview | null>(null)
   const [failed, setFailed] = useState(false)
   const text = outfitToString(o)
+  const view = useRef<PreviewView>('full') // la cámara se acerca a lo que se está cambiando
+  const last = useRef(text)
+  last.current = text
 
   // enviar al servidor (y recordar) cada vez que cambia
   useEffect(() => {
     socket.emit('player:outfit', text)
     try { localStorage.setItem(SAVED, text) } catch {}
-    prev.current?.setOutfit(text)
+    prev.current?.setOutfit(text, view.current)
   }, [text])
 
   useEffect(() => {
     let dead = false
     import('./preview.js').then((m) => {
       if (dead || !box.current) return
-      try { prev.current = m.createPreview(box.current); prev.current.setOutfit(text) } catch { setFailed(true) }
+      try { prev.current = m.createPreview(box.current); prev.current.setOutfit(last.current, view.current) } catch { setFailed(true) }
+      // la arena 3D se descarga desde el lobby, no cuando arranca la partida
+      import('./PotatoStage.tsx').catch(() => {})
+      import('./scene.js').catch(() => {})
     }, () => setFailed(true))
     return () => { dead = true; prev.current?.dispose(); prev.current = null }
   }, [])
 
-  const set = (k: keyof Outfit, v: number) => setO((x) => ({ ...x, [k]: v })) // los .btn ya suenan solos al tocarlos
+  const set = (k: keyof Outfit, v: number) => { view.current = VIEW_OF[k] ?? 'full'; setO((x) => wear(x, k, v)) } // los .btn ya suenan solos al tocarlos
   const step = (k: keyof Outfit, d: number) => { const n = SLOTS[k].count; set(k, (o[k] + d + n) % n) }
 
   return (
     <section className="card space-y-3 bg-paper p-3 text-edge">
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-display text-2xl">Viste a tu personaje</h2>
-        <button type="button" className="btn btn-cyan !px-3 !py-1.5" onClick={() => setO(randomOutfit())}><Shuffle /> Sorpréndeme</button>
+        <button type="button" className="btn btn-cyan !px-3 !py-1.5" onClick={() => { view.current = 'full'; setO(randomOutfit()) }}><Shuffle /> Sorpréndeme</button>
       </div>
-      <div ref={box} className="relative h-64 overflow-hidden rounded-2xl border-[3px] border-edge bg-gradient-to-b from-[#9fd8ff] to-[#e9f7d8]">
+      {/* fija arriba al bajar: así se ve el cambio aunque estés eligiendo zapatos */}
+      <div ref={box} className="sticky top-2 z-10 h-56 overflow-hidden rounded-2xl border-[3px] border-edge bg-gradient-to-b from-[#9fd8ff] to-[#e9f7d8]">
         {failed && <p className="grid h-full place-items-center p-4 text-center text-sm font-bold">Tu celular no puede mostrar el 3D, pero igual te verás así en la pantalla del profe.</p>}
       </div>
       <div className="space-y-1.5">
@@ -76,8 +84,8 @@ export default function PotatoDresser({ current }: { current?: string }) {
                 <span className="w-14 text-center font-bold tabular-nums">{shown}</span>
                 <button type="button" className="btn !px-3 !py-1" aria-label={`${slot.label}: siguiente`} onClick={() => step(k, 1)}><Next /></button>
               </div>
-              {k === 'f' && (o.h > 0 || o.c > 0) && <p className="text-xs font-bold opacity-70">Algunos sombreros y disfraces tapan la cara. Pon "Sin" en Sombrero y Disfraz para verla.</p>}
-              {k === 'c' && v > 0 && <p className="text-xs font-bold opacity-70">El disfraz tapa la camiseta y el pantalón. Pon "Sin" para verlos.</p>}
+              {k === 'f' && <p className="text-xs font-bold opacity-70">Cambian las cejas.</p>}
+              {k === 'c' && v > 0 && <p className="text-xs font-bold opacity-70">Si cambias la cara o la ropa, el disfraz se quita.</p>}
               {color && v > 0 && <Swatches value={o[color]} onPick={(i) => set(color, i)} label={SLOTS[color].label} />}
             </div>
           )

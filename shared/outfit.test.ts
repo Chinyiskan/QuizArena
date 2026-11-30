@@ -1,6 +1,6 @@
 // Trajes de la papa 3D: lectura tolerante, forma canónica y piezas válidas.
 import assert from 'node:assert/strict'
-import { DEFAULT, PARTS, SLOTS, meshesOf, outfitToString, parseOutfit, randomOutfit, seedOf } from './outfit.ts'
+import { DEFAULT, PARTS, SLOTS, meshesOf, outfitToString, parseOutfit, randomOutfit, seedOf, wear } from './outfit.ts'
 
 assert.deepEqual(parseOutfit('basura'), DEFAULT)
 assert.deepEqual(parseOutfit(42), DEFAULT)
@@ -15,4 +15,9 @@ for (let i = 0; i < 500; i++) {
 }
 assert.deepEqual(randomOutfit(seedOf('abc')), randomOutfit(seedOf('abc')), 'determinista')
 assert.ok(!PARTS.hat.includes('Hat_35' as never) && !PARTS.glasses.includes('Glasses_07' as never))
+const covered = { ...DEFAULT, h: PARTS.hat.indexOf('Hat_16' as never) + 1, c: 3 }
+assert.deepEqual([wear(covered, 'f', 2).c, wear(covered, 'f', 2).h], [0, 0], 'al elegir cara se destapa')
+assert.equal(wear(covered, 'p', 4).c, 0, 'al elegir pantalón se quita el disfraz')
+assert.equal(wear(covered, 's', 4).c, 3, 'los zapatos no quitan el disfraz')
+assert.equal(wear({ ...covered, h: 1 }, 'f', 2).h, 1, 'los demás sombreros se quedan')
 console.log('ok')

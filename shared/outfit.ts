@@ -83,6 +83,14 @@ export function randomOutfit(seed = Math.random() * 2 ** 32): Outfit {
   }
 }
 
+/** Cambia una pieza y quita lo que la taparía: el disfraz (cara y ropa) y la bolsa de papel (cara). */
+export function wear(o: Outfit, k: keyof Outfit, v: number): Outfit {
+  const next = { ...o, [k]: v }
+  if ('ftupq'.includes(k)) next.c = 0
+  if (k === 'f' && PARTS.hat[next.h - 1] === 'Hat_16') next.h = 0
+  return next
+}
+
 /** Semilla estable a partir de un texto (el id del jugador). */
 export const seedOf = (s: string) => [...s].reduce((h, ch) => (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0, 7)
 

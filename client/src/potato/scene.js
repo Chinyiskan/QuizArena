@@ -67,7 +67,6 @@ const CSS = `
 .pz-loading.done{opacity:0;pointer-events:none}
 .pz-loading small{display:block;font:700 14px "DM Sans",system-ui,sans-serif;opacity:.7;text-align:center;margin-top:6px}
 .pz-loading .pz-bar{width:260px}
-.pz-tag{backdrop-filter:blur(2px)}
 .pz-tag.new{animation:pz-pop .5s cubic-bezier(.3,1.6,.5,1)}
 @keyframes pz-pop{from{scale:0}}
 .pz-lobby-tip{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:#2b1a55e6;border:3px solid #1a1033;border-radius:999px;padding:4px 14px;font:700 15px "DM Sans",system-ui,sans-serif;white-space:nowrap}
@@ -88,7 +87,8 @@ export function createScene(container, { mode = 'game', phone = false, onAnswer 
   if (phone && onAnswer) qbox.addEventListener('click', (e) => { const el = e.target.closest?.('.pz-opt'); if (el) onAnswer([...qbox.querySelectorAll('.pz-opt')].indexOf(el)) })
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
-  renderer.setPixelRatio(Math.min(devicePixelRatio, lobby ? 1.25 : 1.5))
+  let ratio = Math.min(devicePixelRatio, lobby || phone ? 1.25 : 1.5) // baja sola si el equipo no da (ver adapt)
+  renderer.setPixelRatio(ratio)
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.05
@@ -173,6 +173,10 @@ export function createScene(container, { mode = 'game', phone = false, onAnswer 
   shock.visible = false; scene.add(shock)
   const flashLight = new THREE.PointLight('#ff8a3d', 0, 14, 1.5); scene.add(flashLight)
 
+  // en el celular no hay sombras proyectadas: una mancha bajo cada personaje
+  const footGeo = phone ? new THREE.CircleGeometry(0.55, 20).rotateX(-Math.PI / 2) : null
+  const footMat = phone ? new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.22, depthWrite: false }) : null
+
   // ---------------- jugadores
   const bots = new Map() // id -> { man, label, name, avatar, seated, gone }
   const v3 = new THREE.Vector3(), headV = new THREE.Vector3()
@@ -187,6 +191,7 @@ export function createScene(container, { mode = 'game', phone = false, onAnswer 
     const man = makeStickman(info, p?.outfit ?? '')
     man.idle = pick(IDLES); man.play(man.idle)
     man.root.position.set(0, 14, 0)
+    if (phone) { const f = new THREE.Mesh(footGeo, footMat); f.position.y = 0.02; man.root.add(f) }
     scene.add(man.root)
     const label = document.createElement('div'); label.className = 'pz-tag new'
     const src = avatarSrc(p?.avatar)
@@ -510,7 +515,7 @@ export function createScene(container, { mode = 'game', phone = false, onAnswer 
     try {
       const [ch, models] = await Promise.all([loadChar(), loadForest()])
       info = ch
-      forest = buildForest(scene, models, { clear: CLEAR, renderer })
+      forest = buildForest(scene, models, { clear: CLEAR, renderer, lite: phone })
       loading.classList.add('done')
       if (pending) { const s = pending; pending = null; apply(s) }
     } catch (e) {
@@ -528,9 +533,20 @@ export function createScene(container, { mode = 'game', phone = false, onAnswer 
   }
   const ro = new ResizeObserver(resize); ro.observe(root); resize()
   const tmpV = new THREE.Vector3()
+  // si van menos de ~45 cuadros por segundo, se baja la resolución un escalón (mínimo 0.75)
+  let slow = 0, frames = 0
+  function adapt(real) {
+    if (real > 0.5) return // volvió de otra pestaña: no cuenta
+    slow += real; frames++
+    if (frames < 90) return
+    if (slow / frames > 0.022 && ratio > 0.75) { ratio = Math.max(0.75, ratio - 0.2); renderer.setPixelRatio(ratio); resize() }
+    slow = 0; frames = 0
+  }
   function frame() {
     raf = requestAnimationFrame(frame)
-    const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime, now = performance.now()
+    const real = clock.getDelta()
+    const dt = Math.min(real, 0.05), t = clock.elapsedTime, now = performance.now()
+    if (forest) adapt(real)
     for (const tw of tweens) { const k = Math.min(1, (now - tw.t0) / tw.ms); tw.fn(k); if (k >= 1) { tweens.delete(tw); tw.res() } }
     for (const b of bots.values()) if (!b.gone) b.man.update(dt)
     forest?.update(dt, t)
@@ -623,6 +639,7 @@ export function createScene(container, { mode = 'game', phone = false, onAnswer 
       clearTimeout(bannerT)
       for (const b of bots.values()) b.man.dispose()
       renderer.dispose()
+      renderer.forceContextLoss() // los celulares solo aguantan unos pocos contextos 3D
       root.remove()
     },
   }

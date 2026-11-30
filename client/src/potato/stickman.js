@@ -30,7 +30,7 @@ export function loadChar(base = '/potato/') {
       if (m.name === 'Props') propsMat = m
       if (m.map) { m.map.magFilter = THREE.NearestFilter; m.map.minFilter = THREE.NearestFilter; m.map.generateMipmaps = false }
     })
-    const info = { gltf: g, clips, propsMat, hold: findHoldPose(g, clips) }
+    const info = { gltf: g, clips, propsMat, mats: new Map(), hold: findHoldPose(g, clips) }
     return info
   })
   return charP
@@ -97,16 +97,23 @@ function findBone(root, re) {
 export function makeStickman(info, outfitText) {
   const root = cloneSkinned(info.gltf.scene)
   const parts = new Map()
-  const tinted = [] // [mesh, 'Stickman' | 'Tshirt' | 'Pants']
+  const tinted = [] // [mesh, material base: 'Stickman' | 'Tshirt' | 'Pants']
   root.traverse((o) => {
     if (ALL_PARTS.has(o.name)) parts.set(o.name, o)
     if (!o.isMesh) return
-    o.castShadow = true
+    // sombra solo de lo que cambia la silueta: la ropa pegada, cara y accesorios chicos no aportan y cuestan el doble
+    o.castShadow = /^(Stickman|Hat_|Custom_)/.test(o.name)
     o.frustumCulled = false
-    const n = o.material.name
-    if (n === 'Props') o.material = info.propsMat
-    else { o.material = o.material.clone(); tinted.push([o, n]) }
+    if (o.material.name === 'Props') o.material = info.propsMat
+    else tinted.push([o, o.material])
   })
+  // un material por (tela, color) para todos los jugadores, no uno por pieza y jugador
+  const painted = (base, hex) => {
+    const key = base.name + hex
+    let m = info.mats.get(key)
+    if (!m) { m = base.clone(); m.map = toneTexture(hex); info.mats.set(key, m) }
+    return m
+  }
   const handL = findBone(root, /^hand_?l$/i), handR = findBone(root, /^hand_?r$/i), head = findBone(root, /^head_?x$/i)
   const mixer = new THREE.AnimationMixer(root)
   const actions = new Map()
@@ -124,11 +131,7 @@ export function makeStickman(info, outfitText) {
       const o = parseOutfit(text)
       const show = new Set(meshesOf(o))
       for (const [name, obj] of parts) obj.visible = show.has(name)
-      for (const [mesh, kind] of tinted) {
-        const hex = COLORS[kind === 'Tshirt' ? o.u : kind === 'Pants' ? o.q : o.b]
-        mesh.material.map = toneTexture(hex)
-        mesh.material.needsUpdate = true
-      }
+      for (const [mesh, base] of tinted) mesh.material = painted(base, COLORS[base.name === 'Tshirt' ? o.u : base.name === 'Pants' ? o.q : o.b])
     },
     /** Cambia de animación con fundido. `once`: no repite y se queda en el último cuadro. */
     play(name, { fade = 0.25, once = false, speed = 1, at } = {}) {
@@ -160,7 +163,7 @@ export function makeStickman(info, outfitText) {
     update(dt) { mixer.update(dt) },
     dispose() {
       mixer.stopAllAction()
-      for (const [mesh] of tinted) mesh.material.dispose()
+      root.traverse((o) => o.skeleton?.dispose()) // cada clon tiene sus texturas de huesos
     },
   }
   me.setOutfit(outfitText)
