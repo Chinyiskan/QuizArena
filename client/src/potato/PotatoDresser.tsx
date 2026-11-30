@@ -84,7 +84,7 @@ export default function PotatoDresser({ current }: { current?: string }) {
                 <span className="w-14 text-center font-bold tabular-nums">{shown}</span>
                 <button type="button" className="btn !px-3 !py-1" aria-label={`${slot.label}: siguiente`} onClick={() => step(k, 1)}><Next /></button>
               </div>
-              {k === 'f' && <p className="text-xs font-bold opacity-70">Cambian las cejas.</p>}
+              {k === 'f' && <p className="text-xs font-bold opacity-70">Cambian las cejas; al elegir cara se quitan las gafas.</p>}
               {k === 'c' && v > 0 && <p className="text-xs font-bold opacity-70">Si cambias la cara o la ropa, el disfraz se quita.</p>}
               {color && v > 0 && <Swatches value={o[color]} onPick={(i) => set(color, i)} label={SLOTS[color].label} />}
             </div>

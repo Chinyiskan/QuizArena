@@ -2,6 +2,7 @@
 // Modelos: Stylized Nature MegaKit de Quaternius (CC0), optimizados en public/potato/forest.glb.
 import * as THREE from './vendor/three.module.min.js'
 
+const GRASS = 0.65 // perilla de altura del pasto: a escala 1 las matas del modelo llegan al hombro de los personajes
 const rnd = (a, b) => a + Math.random() * (b - a)
 const pick = (xs) => xs[Math.floor(Math.random() * xs.length)]
 
@@ -126,6 +127,22 @@ export function buildForest(scene, models, { clear = 7, renderer, lite = false }
     placed.get(key).push(matrix(x, 0, z, rot, s))
     if (shadow) blobs.push(matrix(x, 0.015, z, 0, shadow * s))
   }
+  const meshesIn = (root) => { const out = []; root?.traverse((o) => o.isMesh && out.push(o)); return out }
+  // El .glb viene comprimido: la geometría llega encogida a -1..1 y su tamaño real está en la transformación del nodo.
+  // Se hornea en una copia (en decimales), así árboles, pasto y viento quedan en las medidas del modelo.
+  const designed = (mesh) => {
+    mesh.updateWorldMatrix(true, false)
+    const g = mesh.geometry.clone()
+    for (const key of ['position', 'normal', 'tangent']) {
+      const a = g.getAttribute(key)
+      if (!a) continue
+      const out = new Float32Array(a.count * a.itemSize)
+      for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) out[i * a.itemSize + c] = a.getComponent(i, c)
+      g.setAttribute(key, new THREE.BufferAttribute(out, a.itemSize))
+    }
+    g.boundingBox = g.boundingSphere = null
+    return g.applyMatrix4(mesh.matrixWorld)
+  }
   const instances = (geometry, material, matrices, cast = false) => {
     const inst = new THREE.InstancedMesh(geometry, material, matrices.length)
     matrices.forEach((m, i) => inst.setMatrixAt(i, m))
@@ -174,30 +191,20 @@ export function buildForest(scene, models, { clear = 7, renderer, lite = false }
   }
   // pasto: miles de matas en un solo draw call por tipo
   for (const [name, count, rMin, rMax] of [['Grass_Common_Short', 650, clear * 0.55, clear + 14], ['Grass_Wispy_Short', 380, clear * 0.8, clear + 12]]) {
-    const src = models.get(name)
-    let mesh
-    src?.traverse((o) => { if (!mesh && o.isMesh) mesh = o })
+    const [mesh] = meshesIn(models.get(name))
     if (!mesh) continue
-    instances(mesh.geometry, mesh.material, Array.from({ length: Math.round(count * grass) }, () => {
+    instances(designed(mesh), mesh.material, Array.from({ length: Math.round(count * grass) }, () => {
       const a = rnd(0, Math.PI * 2), r = rMin + Math.pow(Math.random(), 0.7) * (rMax - rMin)
       const x = Math.cos(a) * r, z = Math.sin(a) * r
       // delante de la cámara el pasto va bajito para no tapar a los personajes
-      const s = rnd(0.7, 1.4) * (r < clear ? 0.6 : 1) * (inFront(x, z) ? 0.45 : 1)
+      const s = GRASS * rnd(0.7, 1.4) * (r < clear ? 0.6 : 1) * (inFront(x, z) ? 0.45 : 1)
       return matrix(x, 0, z, rnd(0, Math.PI * 2), s, s * rnd(0.8, 1.3))
     }))
   }
 
-  // cada malla conserva su sitio dentro del modelo (la raíz la reemplaza la matriz de cada copia, como antes al clonar)
   for (const [key, matrices] of placed) {
     const [name, cast] = key.split('|')
-    const root = models.get(name)
-    root.updateWorldMatrix(true, true)
-    const inv = root.matrixWorld.clone().invert()
-    root.traverse((o) => {
-      if (!o.isMesh) return
-      const local = inv.clone().multiply(o.matrixWorld)
-      instances(o.geometry, o.material, matrices.map((m) => m.clone().multiply(local)), !!cast)
-    })
+    for (const mesh of meshesIn(models.get(name))) instances(designed(mesh), mesh.material, matrices, !!cast)
   }
   instances(blobGeo, blob, blobs)
 

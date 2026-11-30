@@ -424,7 +424,7 @@ export function createScene(container, { mode = 'game', phone = false, onAnswer 
     for (const id of p.seats) { const b = bots.get(id), v = byId.get(id)?.lives ?? 1, el = b?.label.querySelector('.pz-lives'); if (el && el.dataset.v !== String(v)) { el.dataset.v = String(v); el.textContent = '\u25CF'.repeat(v) } } // una bolita por vida
     if (p.boom) ensure(p.boom, byId.get(p.boom))
     for (const [id, b] of bots) b.label.classList.toggle('off', byId.get(id)?.online === false)
-    hud.innerHTML = `<span>${p.free ? 'Sin preguntas: mecha secreta' : `Pregunta ${Math.min(p.qn + (p.stage === 'ask' ? 1 : 0), p.qtotal)}/${p.qtotal}`}</span><span>En pie: ${p.seats.length}</span>`
+    hud.innerHTML = `<span>${p.free ? 'Sin preguntas: mecha secreta' : `Pregunta ${Math.min(Math.max(1, p.qn + (p.stage === 'ask' ? 1 : 0)), p.qtotal)}/${p.qtotal}`}</span><span>En pie: ${p.seats.length}</span>`
     if (first) {
       first = false
       seatsKey = p.seats.join()
@@ -620,11 +620,14 @@ export function createScene(container, { mode = 'game', phone = false, onAnswer 
     shake *= 0.88
     camera.position.set(cam.pos.x + Math.sin(t * 0.23) * 0.35 + rnd(-shake, shake), cam.pos.y + rnd(-shake, shake), cam.pos.z + Math.cos(t * 0.19) * 0.2)
     camera.lookAt(cam.look)
+    let nth = 0
     for (const b of bots.values()) {
       if (b.gone) continue
+      const raise = lobby && nth++ % 2 ? 30 : 0 // en el vestidor los nombres se alternan para no encimarse
       if (b.man.head) { b.man.head.getWorldPosition(headV); headV.y += lobby ? 1.05 : 1.25 } else headV.copy(b.man.root.position).setY(3)
       const sc = toScreen(headV)
-      b.label.style.transform = `translate(${sc.x}px, ${sc.y}px) translate(-50%, -100%)`
+      const top = lobby || phone ? 34 : 100 // en la partida del profe la barra de arriba tapaba los nombres del fondo
+      b.label.style.transform = `translate(${sc.x}px, ${Math.max(top, sc.y - raise)}px) translate(-50%, -100%)`
       b.label.classList.toggle('holder', pot.holder === b && potato.visible)
     }
     renderer.render(scene, camera)

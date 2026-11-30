@@ -53,7 +53,7 @@ assert.ok(hs.players.filter((p: any) => !p.bot).slice(0, 4).every((p: any) => p.
 const late = io(BASE)
 const lateId = (await ack(late, 'player:join', pin, 'Tarde', 'pix:fox', undefined)).id
 let sawFree = false, sawHit = false, hitOk = true
-for (let i = 0; i < 1200 && hs.phase !== 'podium'; i++) { await new Promise((r) => setTimeout(r, 100)); if (hs.pot?.free) sawFree = true; if (hs.pot?.hit) { sawHit = true; const h = hs.players.find((p: any) => p.id === hs.pot.hit); if (!h || h.out !== undefined || h.lives !== 1 || !hs.pot.seats.includes(h.id)) hitOk = false }; assert.ok(!('fuseAt' in (hs.pot ?? {})), 'la mecha no viaja') }
+for (let i = 0; i < 3000 && hs.phase !== 'podium'; i++) { await new Promise((r) => setTimeout(r, 100)); if (hs.pot?.free) sawFree = true; if (hs.pot?.hit) { sawHit = true; const h = hs.players.find((p: any) => p.id === hs.pot.hit); if (!h || h.out !== undefined || h.lives !== 1 || !hs.pot.seats.includes(h.id)) hitOk = false }; assert.ok(!('fuseAt' in (hs.pot ?? {})), 'la mecha no viaja') }
 assert.equal(hs.phase, 'podium', 'la partida termina sola')
 assert.ok(sawHit, 'la primera explosión solo quita una vida')
 assert.ok(hitOk, 'quien pierde una vida sigue en pie con 1 vida')

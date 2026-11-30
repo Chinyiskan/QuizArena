@@ -83,10 +83,11 @@ export function randomOutfit(seed = Math.random() * 2 ** 32): Outfit {
   }
 }
 
-/** Cambia una pieza y quita lo que la taparía: el disfraz (cara y ropa) y la bolsa de papel (cara). */
+/** Cambia una pieza y quita lo que la taparía: el disfraz (cara y ropa), la bolsa de papel y las gafas (cara). */
 export function wear(o: Outfit, k: keyof Outfit, v: number): Outfit {
   const next = { ...o, [k]: v }
   if ('ftupq'.includes(k)) next.c = 0
+  if (k === 'f') next.g = 0 // las gafas tapan las cejas, que es lo que cambia entre caras
   if (k === 'f' && PARTS.hat[next.h - 1] === 'Hat_16') next.h = 0
   return next
 }

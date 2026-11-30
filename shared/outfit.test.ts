@@ -20,4 +20,5 @@ assert.deepEqual([wear(covered, 'f', 2).c, wear(covered, 'f', 2).h], [0, 0], 'al
 assert.equal(wear(covered, 'p', 4).c, 0, 'al elegir pantalón se quita el disfraz')
 assert.equal(wear(covered, 's', 4).c, 3, 'los zapatos no quitan el disfraz')
 assert.equal(wear({ ...covered, h: 1 }, 'f', 2).h, 1, 'los demás sombreros se quedan')
+assert.equal(wear({ ...covered, g: 3 }, 'f', 2).g, 0, 'al elegir cara se quitan las gafas')
 console.log('ok')

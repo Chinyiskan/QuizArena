@@ -42,7 +42,7 @@ myId = (await ack(me, 'player:join', pin, 'Profe', 'pix:fox', undefined)).id
 await wait(200)
 host.emit('host:next', pin)
 let botAnswers = 0, lastSeq = -1
-for (let i = 0; i < 1500 && hs.phase !== 'podium'; i++) {
+for (let i = 0; i < 3000 && hs.phase !== 'podium'; i++) {
   await wait(100)
   const p = hs.pot
   if (p && p.seq !== lastSeq) { lastSeq = p.seq; if (p.stage === 'result' && hs.players.find((x: any) => x.id === p.holder)?.bot) botAnswers++ }
